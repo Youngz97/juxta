@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Guard against leaked API keys
+        run: |
+          SCAN_PATHS=""
+          for p in src tests public bench docs README.md README.zh-CN.md; do
+            [ -e "$p" ] && SCAN_PATHS="$SCAN_PATHS $p"
+          done
+          PATTERN='sk-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+          if grep -rlnE "$PATTERN" $SCAN_PATHS; then
+            echo "ERROR: Possible secret detected in the tracked files listed above."
+            exit 1
+          fi
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Verify bundle size <= 5 MB
+        run: |
+          SIZE_KB=$(du -sk dist/juxta | awk '{print $1}')
+          echo "dist/juxta size: ${SIZE_KB} KB"
+          if [ "$SIZE_KB" -gt 5120 ]; then
+            echo "ERROR: Unpacked bundle exceeds 5 MB limit (${SIZE_KB} KB)"
+            exit 1
+          fi
+
+      - name: Package Chrome Web Store zip
+        run: npm run zip
+
+      - name: Upload Chrome extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: juxta-chrome-extension
+          path: dist/*.zip
+          if-no-files-found: error

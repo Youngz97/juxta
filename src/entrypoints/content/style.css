@@ -1,0 +1,168 @@
+/* Juxta 网页译文注入样式（自适应浅色/深色网页） */
+
+/* 原容器为 Flex 时强制换行，确保译文显示在下方而不是挤在右侧 */
+[data-jx-host='1'][data-jx-flex='1'] {
+  flex-wrap: wrap !important;
+}
+
+.jx-trans {
+  display: block;
+  flex-basis: 100%;
+  width: 100%;
+  margin-top: 0.45em;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.58;
+  letter-spacing: 0.01em;
+  word-break: break-word;
+}
+
+/* 原生极简（默认）：无多余线条，清爽融入原网页 */
+.jx-trans[data-jx-mode='bilingual'][data-jx-theme='clean'] {
+  color: color-mix(in srgb, var(--jx-orig-color, currentColor) 88%, #2563eb 12%);
+}
+
+/* 原文弱化：柔和降低原文对比度，让译文成为视觉主角 */
+[data-jx-host='1'][data-jx-mode='bilingual'][data-jx-theme='weakening'] {
+  color: color-mix(in srgb, var(--jx-orig-color, currentColor) 55%, transparent);
+}
+
+[data-jx-host='1'][data-jx-mode='bilingual'][data-jx-theme='weakening'] > :not(.jx-trans) {
+  opacity: 0.62;
+}
+
+.jx-trans[data-jx-mode='bilingual'][data-jx-theme='weakening'] {
+  color: var(--jx-orig-color, inherit);
+  opacity: 1;
+}
+
+/* 柔和细线：克制不刺眼的淡引导线 */
+.jx-trans[data-jx-mode='bilingual'][data-jx-theme='border'] {
+  padding-left: 0.6em;
+  border-left: 2px solid color-mix(in srgb, currentColor 22%, #3b82f6 38%);
+}
+
+/* 轻柔浅底：淡圆角背景块 */
+.jx-trans[data-jx-mode='bilingual'][data-jx-theme='subtle'] {
+  padding: 0.35em 0.6em;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, currentColor 4.5%, transparent);
+}
+
+.jx-trans-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, #2563eb 65%, transparent);
+  text-underline-offset: 2px;
+}
+
+.jx-trans-link:hover {
+  text-decoration-color: #2563eb;
+}
+
+.jx-trans-loading {
+  font-size: 0.85em;
+  opacity: 0.6;
+  animation: jx-pulse 1.4s ease-in-out infinite;
+}
+
+.jx-trans-streaming::after {
+  content: '';
+  display: inline-block;
+  width: 0.4em;
+  height: 0.9em;
+  margin-left: 3px;
+  vertical-align: -0.1em;
+  border-radius: 2px;
+  background-color: #2563eb;
+  animation: jx-blink 0.9s steps(2, start) infinite;
+}
+
+.jx-trans-error {
+  font-size: 0.85em;
+  color: #dc2626 !important;
+  cursor: pointer;
+  padding: 0.25em 0.5em;
+  border-radius: 5px;
+  background-color: rgba(220, 38, 38, 0.08);
+  border-left: 2.5px solid #dc2626 !important;
+}
+
+.jx-trans-error:hover {
+  background-color: rgba(220, 38, 38, 0.14);
+}
+
+/* 保护的行内代码/公式节点轻微留白 */
+.jx-trans [data-juxta-preserved='1'] {
+  margin: 0 0.15em;
+}
+
+/* 快捷键悬停单段翻译时的轻量命中预览 */
+[data-jx-hover-preview='1'] {
+  outline: 1.5px dashed color-mix(in srgb, #2563eb 65%, transparent) !important;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* 纯译文模式：隐藏原文内容但保留图片，译文恢复原字号、字重与颜色 */
+[data-jx-host='1'][data-jx-mode='replace'] {
+  font-size: 0 !important;
+  line-height: 0 !important;
+  color: transparent !important;
+}
+
+[data-jx-host='1'][data-jx-mode='replace'] > :not(.jx-trans):not(img):not(picture):not(input[type='checkbox']) {
+  display: none !important;
+}
+
+[data-jx-host='1'][data-jx-mode='replace'] > a:has(img, picture) {
+  display: inline-block !important;
+}
+
+[data-jx-host='1'][data-jx-mode='replace'] > .jx-trans {
+  margin-top: 0;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  font-size: var(--jx-orig-font-size, 16px) !important;
+  font-weight: var(--jx-orig-font-weight, inherit) !important;
+  line-height: var(--jx-orig-line-height, 1.6) !important;
+  color: var(--jx-orig-color, inherit) !important;
+  opacity: 1;
+}
+
+@keyframes jx-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@keyframes jx-blink {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+/* 短文本（标题、目录项、表头）：译文与原文同行，去掉块级装饰 */
+.jx-trans[data-jx-inline='1'] {
+  display: inline;
+  flex-basis: auto;
+  width: auto;
+  margin-top: 0;
+  margin-left: 0.5em;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+[data-jx-host='1'][data-jx-mode='replace'] > .jx-trans[data-jx-inline='1'] {
+  margin-left: 0;
+}

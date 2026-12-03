@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Juxta — Bilingual Reader",
+    "description": "Extension name shown in Chrome and the Chrome Web Store"
+  },
+  "extDescription": {
+    "message": "Open-source BYOK bilingual reader for web pages, YouTube, Netflix & PDFs. Free translation built-in; works with any LLM.",
+    "description": "Short description shown in Chrome Web Store (max 132 chars)"
+  },
+  "cmdToggleTranslate": {
+    "message": "Translate current page / Restore original",
+    "description": "Keyboard shortcut description for toggling page translation"
+  }
+}

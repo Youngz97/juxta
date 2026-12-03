@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Juxta · 随心译",
+    "description": "扩展在 Chrome 与应用商店中显示的名称"
+  },
+  "extDescription": {
+    "message": "开源 BYOK 双语阅读扩展：支持网页、YouTube 与 Netflix 双语字幕及原位 PDF，内置免费机翻，兼容 OpenRouter、DeepSeek、OpenAI、Claude、Gemini、Ollama 与企业网关。",
+    "description": "扩展在 Chrome 应用商店中的简介（不超过 132 字符）"
+  },
+  "cmdToggleTranslate": {
+    "message": "翻译当前页面 / 还原原文",
+    "description": "切换整页双语翻译的快捷键说明"
+  }
+}

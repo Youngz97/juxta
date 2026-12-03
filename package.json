@@ -1,0 +1,52 @@
+{
+  "name": "juxta",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://github.com/duanqy1995/juxta",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/duanqy1995/juxta.git"
+  },
+  "description": "Open-source BYOK bilingual reader & translator Chrome extension for web pages, YouTube & Netflix subtitles, and PDFs.",
+  "keywords": [
+    "chrome-extension",
+    "bilingual",
+    "translation",
+    "byok",
+    "openrouter",
+    "llm",
+    "youtube-subtitles",
+    "netflix-subtitles",
+    "pdf-translator"
+  ],
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bench:web": "wxt build && node bench/web.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/chrome": "^0.3.9",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "happy-dom": "^21.0.4",
+    "playwright-core": "^1.63.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}

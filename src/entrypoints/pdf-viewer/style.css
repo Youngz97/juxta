@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+/* 打印 / 另存为 PDF：一页原文对应一页纸（纸张尺寸由 App 按当前视图动态生成 @page） */
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body,
+  #root,
+  .jx-pdf-shell,
+  .jx-pdf-main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .jx-pdf-main {
+    padding: 0 !important;
+  }
+
+  .jx-pdf-no-print {
+    display: none !important;
+  }
+
+  .jx-pdf-page-row {
+    margin: 0 !important;
+    break-inside: avoid;
+    break-after: page;
+  }
+
+  .jx-pdf-page-row:last-child {
+    break-after: auto;
+  }
+
+  .jx-pdf-sheet,
+  .jx-pdf-sheet canvas {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .jx-pdf-reflow-row {
+    max-width: none !important;
+    margin: 0 0 8mm !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+}
