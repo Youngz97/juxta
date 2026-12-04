@@ -122,6 +122,12 @@ See [PRIVACY.md](./PRIVACY.md) and [SECURITY.md](./SECURITY.md) for full details
 
 ---
 
+## Install the Prebuilt Chrome Package
+
+Download **juxta-0.1.0-chrome.zip** from the [v0.1.0 release](https://github.com/duanqy1995/juxta/releases/tag/v0.1.0), unzip it, then open `chrome://extensions`, enable **Developer mode**, and choose **Load unpacked**. Select the folder containing `manifest.json`. No Node.js or build step is required.
+
+This early version is not yet listed in the Chrome Web Store and requires manual updates. The release includes installation instructions and a SHA-256 checksum. [中文安装说明](./docs/INSTALL.zh-CN.md).
+
 ## Build & Install Locally
 
 ```bash

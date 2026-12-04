@@ -122,6 +122,12 @@
 
 ---
 
+## 下载即用：免构建安装
+
+从 [v0.1.0 发布页](https://github.com/duanqy1995/juxta/releases/tag/v0.1.0) 下载 **juxta-0.1.0-chrome.zip** 并解压，在 `chrome://extensions` 开启「开发者模式」，点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的目录。无需安装 Node.js 或执行构建命令。
+
+当前为早期版本，尚未上架 Chrome Web Store，需要手动更新。详见[安装、首次使用与更新说明](./docs/INSTALL.zh-CN.md)。发布页同时提供 SHA-256 校验文件。
+
 ## 本地构建与安装到 Chrome
 
 ```bash

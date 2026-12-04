@@ -1,0 +1,21 @@
+{
+  "title": "我做了个开源双语阅读插件",
+  "body": "读英文网页、看外语视频、读论文，总在原文和翻译之间切换？\n\n我做了 Juxta「随心译」，一个开源 Chrome 扩展，把译文放回阅读的位置。\n\n① 网页双语对照：保留代码块，支持划词翻译。\n② YouTube / Netflix 双语字幕：带可搜索侧栏和字幕导出。\n③ PDF 对照阅读：保留图表、公式，支持 Markdown 导出。\n\n可以先用内置免费机翻，也能接自己的模型 API Key 或本地 Ollama。无 Juxta 账号、无遥测；在线翻译会把文本发给所选服务商，外部 API 可能产生费用。\n\n目前是 v0.1.0 早期版本，尚未上架 Chrome 商店，需要在电脑上手动加载扩展。GitHub 项目：duanqy1995/juxta，发布页提供安装包与说明。\n\n这条视频由代码合成，使用项目演示样例和合成旁白。欢迎反馈：你更想用它读技术文档、看视频，还是读论文？\n\n#开源项目 #浏览器插件 #效率工具 #论文阅读 #独立开发",
+  "video": "dist/promo/juxta-xiaohongshu.mp4",
+  "cover": "dist/promo/cover.png",
+  "status": "submitted_pending_review",
+  "published_at": "2026-12-04T19:56:00+08:00",
+  "creator_url": "https://creator.xiaohongshu.com/new/note-manager",
+  "public_url": null,
+  "content_disclosure": "笔记含AI合成内容",
+  "topics": [
+    "开源项目",
+    "浏览器插件",
+    "效率工具",
+    "论文阅读",
+    "独立开发"
+  ],
+  "cover_used": "video_first_frame",
+  "cover_note": "The custom cover editor remained on its loading screen. The published note uses the code-generated video title frame; cover.png is retained for reuse.",
+  "verification": "Publish success page displayed 发布成功; note manager displayed 审核中 and the matching title, date and 00:48 duration."
+}
