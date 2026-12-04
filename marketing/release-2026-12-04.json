@@ -1,0 +1,27 @@
+{
+  "release_url": "https://github.com/duanqy1995/juxta/releases/tag/v0.1.0",
+  "source_commit": "2b47d061e3a38f2d17011c14c76efef94cc630e6",
+  "published_at": "2026-12-04T19:51:00+08:00",
+  "assets": [
+    {
+      "name": "juxta-0.1.0-chrome.zip",
+      "url": "https://github.com/duanqy1995/juxta/releases/download/v0.1.0/juxta-0.1.0-chrome.zip",
+      "sha256": "c35dcd7ecabafdf73da8136a2d569a88b43d84567a69cf8d7b5b84e663b1d346"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "url": "https://github.com/duanqy1995/juxta/releases/download/v0.1.0/SHA256SUMS.txt"
+    }
+  ],
+  "verification": [
+    "TypeScript typecheck passed",
+    "27 test files / 183 tests passed",
+    "Production build and ZIP packaging passed",
+    "ZIP integrity and manifest references passed",
+    "Published GitHub asset digest matches the locally verified ZIP"
+  ],
+  "limitations": [
+    "No new live website compatibility test was performed.",
+    "Chrome Web Store listing remains unavailable; installation is manual."
+  ]
+}
