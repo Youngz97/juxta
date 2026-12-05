@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to publish as Latest release (e.g. v0.1.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          case "$TAG" in
+            v[0-9]*) ;;
+            *)
+              echo "ERROR: Tag must start with v<number>, got: $TAG"
+              exit 1
+              ;;
+          esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.meta.outputs.tag }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Guard against leaked API keys
+        run: |
+          SCAN_PATHS=""
+          for p in src tests public bench docs README.md README.zh-CN.md; do
+            [ -e "$p" ] && SCAN_PATHS="$SCAN_PATHS $p"
+          done
+          PATTERN='sk-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+          if grep -rlnE "$PATTERN" $SCAN_PATHS; then
+            echo "ERROR: Possible secret detected in tracked files."
+            exit 1
+          fi
+
+      - name: Typecheck and unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Production build and size check
+        run: |
+          npm run build
+          SIZE_KB=$(du -sk dist/juxta | awk '{print $1}')
+          echo "dist/juxta size: ${SIZE_KB} KB"
+          if [ "$SIZE_KB" -gt 5120 ]; then
+            echo "ERROR: Unpacked bundle exceeds 5 MB limit (${SIZE_KB} KB)"
+            exit 1
+          fi
+
+      - name: Package Chrome extension ZIP and checksums
+        id: pkg
+        run: |
+          npm run zip
+          ZIP_PATH=$(ls -1 dist/juxta-*-chrome.zip | head -n 1)
+          if [ -z "$ZIP_PATH" ]; then
+            echo "ERROR: No dist/juxta-*-chrome.zip generated."
+            exit 1
+          fi
+          ZIP_NAME=$(basename "$ZIP_PATH")
+          (cd dist && sha256sum "$ZIP_NAME" > SHA256SUMS.txt)
+          SHA256=$(awk '{print $1}' dist/SHA256SUMS.txt)
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          echo "zip_path=$ZIP_PATH" >> "$GITHUB_OUTPUT"
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Build release notes
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          ZIP_NAME: ${{ steps.pkg.outputs.zip_name }}
+          SHA256: ${{ steps.pkg.outputs.sha256 }}
+          SHORT_SHA: ${{ steps.pkg.outputs.short_sha }}
+        run: |
+          cat <<EOF > release-notes.md
+          Juxta「随心译」预构建 Chrome 扩展安装包（${TAG}）。支持网页双语阅读、YouTube / Netflix 双语字幕，以及原位双语 PDF 对照阅读。
+
+          ### 安装 / Install
+          1. 下载下方 **${ZIP_NAME}** 并解压（无需 Node.js，不要下载 Source code 代替安装包）。
+          2. 在 Chrome 打开 \`chrome://extensions\`，开启右上角 **开发者模式**。
+          3. 点击 **加载已解压的扩展程序**，选择包含 \`manifest.json\` 的文件夹（更新时替换解压目录后点刷新即可）。
+
+          This ZIP is a prebuilt Chrome extension. Unzip it, open \`chrome://extensions\`, enable Developer mode, then choose **Load unpacked** and select the folder containing \`manifest.json\`. No Node.js or build step is required.
+
+          ### 验证 / Validation
+          - Source commit: \`${SHORT_SHA}\`
+          - SHA-256 (\`${ZIP_NAME}\`): \`${SHA256}\`
+          - Verified automatically in GitHub Actions: secret scan, \`npm run typecheck\`, \`npm test\`, production build (\`<= 5 MB\`), and ZIP packaging.
+
+          MIT licensed. Feedback: https://github.com/duanqy1995/juxta/issues
+          EOF
+
+      - name: Publish GitHub Release as Latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ZIP_PATH: ${{ steps.pkg.outputs.zip_path }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP_PATH" dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "Juxta ${TAG}" --notes-file release-notes.md --latest
+          else
+            gh release create "$TAG" "$ZIP_PATH" dist/SHA256SUMS.txt \
+              --title "Juxta ${TAG}" \
+              --notes "$(cat release-notes.md)" \
+              --generate-notes \
+              --latest
+          fi
