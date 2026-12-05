@@ -17,9 +17,10 @@ import {
   updateSettings,
 } from '@/lib/settings/storage';
 import {
+  formatProfileOptionLabel,
   getEngineLabel,
+  getReadyProfiles,
   getSelectedEngineOptionValue,
-  isProfileReady,
   resolveEngine,
   resolveEngineSelectionPatch,
   toFreeEngineOptionValue,
@@ -108,6 +109,7 @@ export default function App() {
   }
 
   const engine = resolveEngine(settings);
+  const readyProfiles = getReadyProfiles(settings);
   const isTranslated = Boolean(pageState?.active);
   const arxivHtmlUrl = getArxivHtmlUrl(activeTabUrl);
 
@@ -152,16 +154,12 @@ export default function App() {
   const handleEngineChange = async (optionValue: string) => {
     const resolvedPatch = resolveEngineSelectionPatch(settings, optionValue);
     if (!resolvedPatch) return;
-    const updated = await updateSettings(resolvedPatch.patch);
-    setSettings(updated);
     if (resolvedPatch.needsKeySetup) {
       openOptions();
       return;
     }
-    if (pageState?.active) {
-      const next = await sendToActiveTab({ type: 'RETRANSLATE_PAGE' });
-      if (next) setPageState(next);
-    }
+    const updated = await updateSettings(resolvedPatch.patch);
+    setSettings(updated);
   };
 
   const handleLangChange = async (targetLang: TargetLanguage) => {
@@ -182,6 +180,16 @@ export default function App() {
   };
 
   const handleQuickToggle = async (field: 'enableSelectionTranslate' | 'enableHoverTranslate') => {
+    if (field === 'enableHoverTranslate') {
+      const nextEnabled = !(settings.enableHoverTranslate && settings.hoverTriggerKey !== 'off');
+      setSettings(
+        await updateSettings({
+          enableHoverTranslate: nextEnabled,
+          ...(nextEnabled && settings.hoverTriggerKey === 'off' ? { hoverTriggerKey: 'Alt' } : {}),
+        }),
+      );
+      return;
+    }
     setSettings(await updateSettings({ [field]: !settings[field] }));
   };
 
@@ -359,19 +367,12 @@ export default function App() {
 
       <section className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
         <div>
-          <label className="mb-1 flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
-            <span className="shrink-0">{t('popup.activeEngine')}</span>
-            <span
-              className={`truncate text-[11px] ${
-                engine.kind === 'free' ? 'text-slate-500' : 'font-mono text-slate-400'
-              }`}
-              title={getEngineLabel(engine)}
-            >
-              {engine.kind === 'free' ? getEngineLabel(engine) : engine.profile.model}
-            </span>
+          <label className="mb-1 block text-xs font-medium text-slate-600">
+            {t('popup.activeEngine')}
           </label>
           <select
             value={getSelectedEngineOptionValue(settings)}
+            title={getEngineLabel(engine)}
             onChange={(e) => handleEngineChange(e.target.value)}
             className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:bg-white"
           >
@@ -383,20 +384,17 @@ export default function App() {
                 </option>
               ))}
             </optgroup>
-            <optgroup label={isZh ? '大模型（BYOK / 网关）' : 'LLM Providers (BYOK)'}>
-              {settings.profiles.map((profile) => (
-                <option key={profile.id} value={toProfileOptionValue(profile.id)}>
-                  {profile.name}
-                  {isProfileReady(profile)
-                    ? ''
-                    : isZh
-                      ? '（未填 Key · 点击配置）'
-                      : ' (Set up key…)'}
-                </option>
-              ))}
-            </optgroup>
+            {readyProfiles.length > 0 && (
+              <optgroup label={isZh ? '大模型（BYOK / 网关）' : 'LLM Providers (BYOK)'}>
+                {readyProfiles.map((profile) => (
+                  <option key={profile.id} value={toProfileOptionValue(profile.id)}>
+                    {formatProfileOptionLabel(profile, readyProfiles)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
-          {engine.kind === 'free' && !settings.profiles.some(isProfileReady) && (
+          {readyProfiles.length === 0 && (
             <button
               type="button"
               onClick={openOptions}
@@ -490,7 +488,7 @@ export default function App() {
 
         {tabStatus === 'ready' &&
           !isSiteHidden &&
-          settings.floatingButtonMode === 'auto' &&
+          (settings.floatingButtonMode === 'auto' || currentSitePolicy === 'always') &&
           pageState?.pageIsTargetLang &&
           !isTranslated && (
             <p className="text-[11px] text-slate-400">{t('popup.targetLangSameHint')}</p>

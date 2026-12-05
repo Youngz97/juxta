@@ -1,14 +1,45 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatProfileOptionLabel,
   getEngineLabel,
   getEngineScopeKey,
+  getReadyProfiles,
   getSelectedEngineOptionValue,
   resolveEngine,
   resolveEngineSelectionPatch,
+  resolveLlmProfile,
 } from '@/lib/translation/engine';
 import { createDefaultSettings } from '@/lib/settings/defaults';
 import { normalizeSettings } from '@/lib/settings/storage';
-import type { UserSettings } from '@/types';
+import type { ProviderProfile, UserSettings } from '@/types';
+
+const sampleOpenRouter: ProviderProfile = {
+  id: 'profile-openrouter',
+  name: 'OpenRouter',
+  apiFormat: 'openai',
+  baseUrl: 'https://openrouter.ai/api/v1',
+  apiKey: '',
+  model: 'deepseek/deepseek-v3.2',
+  authMode: 'bearer',
+};
+
+const sampleDeepSeek: ProviderProfile = {
+  id: 'profile-deepseek',
+  name: 'DeepSeek',
+  apiFormat: 'openai',
+  baseUrl: 'https://api.deepseek.com/v1',
+  apiKey: '',
+  model: 'deepseek-chat',
+  authMode: 'bearer',
+};
+
+function settingsWithSampleProfiles(): UserSettings {
+  return {
+    ...createDefaultSettings(),
+    activeProfileId: sampleOpenRouter.id,
+    profiles: [{ ...sampleOpenRouter }, { ...sampleDeepSeek }],
+  };
+}
 
 function withKey(settings: UserSettings, apiKey: string): UserSettings {
   return {
@@ -27,9 +58,8 @@ describe('normalizeSettings (free engine fields)', () => {
     const normalized = normalizeSettings(legacy);
     expect(normalized.translationMode).toBe('auto');
     expect(normalized.freeEngine).toBe('microsoft');
-    // 其他旧字段保持不变
-    expect(normalized.profiles).toEqual(legacy.profiles);
-    expect(normalized.activeProfileId).toBe(legacy.activeProfileId);
+    expect(normalized.profiles).toEqual([]);
+    expect(normalized.activeProfileId).toBe('');
   });
 
   it('keeps valid values and rejects invalid ones', () => {
@@ -54,13 +84,15 @@ describe('normalizeSettings (free engine fields)', () => {
     const normalized = normalizeSettings(undefined);
     expect(normalized.translationMode).toBe('auto');
     expect(normalized.freeEngine).toBe('microsoft');
+    expect(normalized.profiles).toEqual([]);
   });
 });
 
 describe('resolveEngine', () => {
   const defaults = createDefaultSettings();
+  const sample = settingsWithSampleProfiles();
 
-  it('uses the free engine when the active profile has no key', () => {
+  it('uses the free engine when no profiles or no key is configured', () => {
     const engine = resolveEngine(defaults);
     expect(engine.kind).toBe('free');
     expect(engine.kind === 'free' && engine.engine).toBe('microsoft');
@@ -69,19 +101,19 @@ describe('resolveEngine', () => {
   });
 
   it('upgrades to the LLM automatically when a key is configured', () => {
-    const engine = resolveEngine(withKey(defaults, ' sk-test '));
+    const engine = resolveEngine(withKey(sample, ' sk-test '));
     expect(engine.kind).toBe('llm');
     expect(getEngineScopeKey(engine)).toBe(
-      'llm:preset-openrouter:openai:https://openrouter.ai/api/v1:deepseek/deepseek-v3.2',
+      'llm:profile-openrouter:openai:https://openrouter.ai/api/v1:deepseek/deepseek-v3.2',
     );
     expect(getEngineLabel(engine)).toBe('OpenRouter · deepseek/deepseek-v3.2');
   });
 
   it('recognizes secret-isolated redacted profiles via hasApiKey and local Ollama without key', () => {
     const redactedSettings: UserSettings = {
-      ...defaults,
-      profiles: defaults.profiles.map((p) =>
-        p.id === defaults.activeProfileId ? { ...p, apiKey: '', hasApiKey: true } : p,
+      ...sample,
+      profiles: sample.profiles.map((p) =>
+        p.id === sample.activeProfileId ? { ...p, apiKey: '', hasApiKey: true } : p,
       ),
     };
     expect(resolveEngine(redactedSettings).kind).toBe('llm');
@@ -103,12 +135,12 @@ describe('resolveEngine', () => {
   });
 
   it('treats whitespace-only keys as missing', () => {
-    expect(resolveEngine(withKey(defaults, '   ')).kind).toBe('free');
+    expect(resolveEngine(withKey(sample, '   ')).kind).toBe('free');
   });
 
   it('honours "always free" mode and the chosen free engine', () => {
     const engine = resolveEngine({
-      ...withKey(defaults, 'sk-test'),
+      ...withKey(sample, 'sk-test'),
       translationMode: 'free',
       freeEngine: 'google',
     });
@@ -118,30 +150,49 @@ describe('resolveEngine', () => {
 
   it('resolves an explicit profile id (e.g. the PDF viewer)', () => {
     const settings = {
-      ...defaults,
-      profiles: defaults.profiles.map((p) =>
-        p.id === 'preset-deepseek' ? { ...p, apiKey: 'k' } : p,
+      ...sample,
+      profiles: sample.profiles.map((p) =>
+        p.id === sampleDeepSeek.id ? { ...p, apiKey: 'k' } : p,
       ),
     };
     expect(resolveEngine(settings).kind).toBe('free');
-    expect(resolveEngine(settings, 'preset-deepseek').kind).toBe('llm');
+    expect(resolveEngine(settings, sampleDeepSeek.id).kind).toBe('llm');
   });
 
-  it('maps unified dropdown option values cleanly between free engines and BYOK profiles', () => {
-    // Default keyless settings show free:microsoft as active
+  it('filters ready profiles, falls back for Explain mode, and disambiguates duplicate names', () => {
+    const settings: UserSettings = {
+      ...sample,
+      translationMode: 'free',
+      activeProfileId: sampleOpenRouter.id, // unconfigured
+      profiles: [
+        sampleOpenRouter,
+        { ...sampleDeepSeek, id: 'ds-1', hasApiKey: true, model: 'deepseek-chat' },
+        { ...sampleDeepSeek, id: 'ds-2', hasApiKey: true, model: 'deepseek-reasoner' },
+      ],
+    };
+
+    const ready = getReadyProfiles(settings);
+    expect(ready.map((p) => p.id)).toEqual(['ds-1', 'ds-2']);
+    expect(resolveLlmProfile(settings)?.id).toBe('ds-1');
+    expect(formatProfileOptionLabel(ready[0], ready)).toBe('DeepSeek (deepseek-chat)');
+    expect(formatProfileOptionLabel(ready[1], ready)).toBe('DeepSeek (deepseek-reasoner)');
+    expect(formatProfileOptionLabel(sampleOpenRouter, [sampleOpenRouter, ready[0]])).toBe(
+      'OpenRouter',
+    );
+  });
+
+  it('maps unified dropdown option values cleanly without hijacking activeProfileId on unconfigured picks', () => {
     expect(getSelectedEngineOptionValue(defaults)).toBe('free:microsoft');
 
-    // Configured DeepSeek shows llm:preset-deepseek as active
     const readyDeepSeek: UserSettings = {
-      ...defaults,
-      activeProfileId: 'preset-deepseek',
-      profiles: defaults.profiles.map((p) =>
-        p.id === 'preset-deepseek' ? { ...p, hasApiKey: true } : p,
+      ...sample,
+      activeProfileId: sampleDeepSeek.id,
+      profiles: sample.profiles.map((p) =>
+        p.id === sampleDeepSeek.id ? { ...p, hasApiKey: true } : p,
       ),
     };
-    expect(getSelectedEngineOptionValue(readyDeepSeek)).toBe('llm:preset-deepseek');
+    expect(getSelectedEngineOptionValue(readyDeepSeek)).toBe(`llm:${sampleDeepSeek.id}`);
 
-    // Switching from LLM to free:google switches translationMode to 'free' even when keys exist
     const toGoogle = resolveEngineSelectionPatch(readyDeepSeek, 'free:google');
     expect(toGoogle).toEqual({
       patch: { translationMode: 'free', freeEngine: 'google' },
@@ -151,17 +202,19 @@ describe('resolveEngine', () => {
     expect(getSelectedEngineOptionValue(afterGoogle)).toBe('free:google');
     expect(resolveEngine(afterGoogle)).toMatchObject({ kind: 'free', engine: 'google' });
 
-    // Switching back to configured DeepSeek restores translationMode: 'auto'
-    const backToLlm = resolveEngineSelectionPatch(afterGoogle, 'llm:preset-deepseek');
+    const backToLlm = resolveEngineSelectionPatch(afterGoogle, `llm:${sampleDeepSeek.id}`);
     expect(backToLlm).toEqual({
-      patch: { translationMode: 'auto', activeProfileId: 'preset-deepseek' },
+      patch: { translationMode: 'auto', activeProfileId: sampleDeepSeek.id },
       needsKeySetup: false,
     });
 
-    // Selecting an unconfigured profile flags needsKeySetup: true so UI opens Options on that card
-    const unconfiguredPick = resolveEngineSelectionPatch(readyDeepSeek, 'llm:preset-openrouter');
+    // Selecting an unconfigured profile does NOT overwrite activeProfileId
+    const unconfiguredPick = resolveEngineSelectionPatch(
+      readyDeepSeek,
+      `llm:${sampleOpenRouter.id}`,
+    );
     expect(unconfiguredPick).toEqual({
-      patch: { translationMode: 'auto', activeProfileId: 'preset-openrouter' },
+      patch: {},
       needsKeySetup: true,
     });
   });

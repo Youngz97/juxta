@@ -3,8 +3,9 @@ import { getUiLocale, t } from '@/lib/i18n';
 import type { PdfExportMode } from '@/lib/pdf/export';
 import { FREE_ENGINES, TARGET_LANGUAGES } from '@/lib/settings/defaults';
 import {
+  formatProfileOptionLabel,
+  getReadyProfiles,
   getSelectedEngineOptionValue,
-  isProfileReady,
   toFreeEngineOptionValue,
   toProfileOptionValue,
 } from '@/lib/translation/engine';
@@ -59,6 +60,7 @@ export function PdfToolbar({
   onOpenLocalPicker,
 }: PdfToolbarProps) {
   const isZh = getUiLocale() === 'zh-CN';
+  const readyProfiles = settings ? getReadyProfiles(settings) : [];
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -232,14 +234,15 @@ export function PdfToolbar({
                 </option>
               ))}
             </optgroup>
-            <optgroup label={isZh ? '大模型（BYOK / 网关）' : 'LLM Providers (BYOK)'}>
-              {settings.profiles.map((p) => (
-                <option key={p.id} value={toProfileOptionValue(p.id)}>
-                  {p.name}
-                  {isProfileReady(p) ? '' : isZh ? '（未填Key · 点击配置）' : ' (Set up key…)'}
-                </option>
-              ))}
-            </optgroup>
+            {readyProfiles.length > 0 && (
+              <optgroup label={isZh ? '大模型（BYOK / 网关）' : 'LLM Providers (BYOK)'}>
+                {readyProfiles.map((p) => (
+                  <option key={p.id} value={toProfileOptionValue(p.id)}>
+                    {formatProfileOptionLabel(p, readyProfiles)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
 
           <select

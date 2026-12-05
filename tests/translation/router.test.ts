@@ -52,7 +52,18 @@ async function run(router: ReturnType<typeof setup>['router'], settings: UserSet
 const noKey = createDefaultSettings();
 const withKey: UserSettings = {
   ...noKey,
-  profiles: noKey.profiles.map((p, i) => (i === 0 ? { ...p, apiKey: 'sk-test' } : p)),
+  activeProfileId: 'test-llm',
+  profiles: [
+    {
+      id: 'test-llm',
+      name: 'OpenRouter',
+      apiFormat: 'openai',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk-test',
+      model: 'deepseek/deepseek-v3.2',
+      authMode: 'bearer',
+    },
+  ],
 };
 
 describe('translation router', () => {

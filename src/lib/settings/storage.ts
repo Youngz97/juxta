@@ -1,6 +1,6 @@
 import { SafeUserError } from '@/lib/http';
 import { t } from '@/lib/i18n';
-import { endpointOrigin, isSensitiveHeaderEntry, parseHttpUrl } from '@/lib/llm/transport';
+import { endpointOrigin, isLoopbackUrl, isSensitiveHeaderEntry, parseHttpUrl } from '@/lib/llm/transport';
 import { createDefaultSettings } from '@/lib/settings/defaults';
 import {
   DISPLAY_MODES,
@@ -109,6 +109,48 @@ export function normalizeHostname(raw: string): string {
   return raw.trim().toLowerCase().replace(/^www\./, '');
 }
 
+function isProfileConfigured(profile: ProviderProfile): boolean {
+  if (!profile.baseUrl.trim() || !profile.model.trim()) return false;
+  if (profile.authMode === 'none' || isLoopbackUrl(profile.baseUrl)) return true;
+  return Boolean(profile.apiKey.trim() || profile.hasApiKey);
+}
+
+/**
+ * Legacy v0.1 installs seeded empty OpenRouter / DeepSeek shells and users could also leave
+ * unedited placeholder `gateway.example.com` shells behind. Strip untouched keyless shells so
+ * they do not clutter Settings or duplicate real profiles.
+ */
+function isUntouchedPlaceholderShell(profile: ProviderProfile): boolean {
+  if (profile.apiKey.trim() || profile.hasApiKey) return false;
+  if (profile.exactEndpoint || profile.customHeaders || profile.extraBody) return false;
+  if (profile.authMode && profile.authMode !== 'bearer') return false;
+  if (profile.apiFormat && profile.apiFormat !== 'openai') return false;
+  if (
+    profile.id === 'preset-openrouter' &&
+    profile.name === 'OpenRouter' &&
+    profile.baseUrl === 'https://openrouter.ai/api/v1' &&
+    profile.model === 'deepseek/deepseek-v3.2'
+  ) {
+    return true;
+  }
+  if (
+    profile.id === 'preset-deepseek' &&
+    profile.name === 'DeepSeek' &&
+    profile.baseUrl === 'https://api.deepseek.com/v1' &&
+    profile.model === 'deepseek-chat'
+  ) {
+    return true;
+  }
+  if (
+    profile.name === 'Custom Gateway' &&
+    profile.baseUrl === 'https://gateway.example.com/v1' &&
+    profile.model === 'gpt-4o-mini'
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserSettings {
   const defaults = createDefaultSettings();
   if (!raw || typeof raw !== 'object') return defaults;
@@ -116,13 +158,13 @@ export function normalizeSettings(raw: Partial<UserSettings> | undefined): UserS
   const profiles = Array.isArray(raw.profiles)
     ? raw.profiles
         .map((p, idx) => normalizeProfile(p, idx))
-        .filter((p): p is ProviderProfile => p !== null)
+        .filter((p): p is ProviderProfile => p !== null && !isUntouchedPlaceholderShell(p))
     : defaults.profiles;
 
-  const validProfiles = profiles.length > 0 ? profiles : defaults.profiles;
+  const validProfiles = profiles;
   const activeProfileId = validProfiles.some((p) => p.id === raw.activeProfileId)
     ? (raw.activeProfileId as string)
-    : validProfiles[0].id;
+    : (validProfiles.find(isProfileConfigured)?.id ?? validProfiles[0]?.id ?? '');
 
   const legacyShowFloating = (raw as { showFloatingButton?: unknown }).showFloatingButton;
   const floatingButtonMode = raw.floatingButtonMode
@@ -450,9 +492,13 @@ export async function updateSettings(patch: Partial<UserSettings>): Promise<User
 export function getActiveProfile(
   settings: UserSettings,
   overrideProfileId?: string,
-): ProviderProfile {
+): ProviderProfile | undefined {
   const id = overrideProfileId ?? settings.activeProfileId;
-  return settings.profiles.find((p) => p.id === id) ?? settings.profiles[0];
+  if (id) {
+    const matched = settings.profiles.find((p) => p.id === id);
+    if (matched) return matched;
+  }
+  return settings.profiles[0];
 }
 
 export function onSettingsChanged(callback: (settings: UserSettings) => void): () => void {

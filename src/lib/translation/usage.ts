@@ -1,4 +1,4 @@
-import { getUiLocale, t } from '@/lib/i18n';
+import { t } from '@/lib/i18n';
 import { isLoopbackUrl } from '@/lib/llm/transport';
 import type { ProviderProfile, UsageMetrics } from '@/types';
 
@@ -87,10 +87,8 @@ export function mergeUsage(base: UsageMetrics, delta: Partial<UsageMetrics>): Us
 
 export function formatUsageSummary(usage: UsageMetrics | undefined): string {
   if (!usage) return '';
-  const isZh = getUiLocale() === 'zh-CN';
-  const zeroCost = isZh ? '¥0' : '$0';
   if (usage.isFreeEngine && usage.totalTokens === 0) {
-    return `${usage.engineLabel || t('usage.freeEngine')} · ${zeroCost}`;
+    return usage.engineLabel || t('usage.freeEngine');
   }
   if (usage.totalTokens === 0 && usage.cacheHits > 0) {
     return t('usage.cacheHits', { count: usage.cacheHits });
@@ -99,18 +97,8 @@ export function formatUsageSummary(usage: UsageMetrics | undefined): string {
     usage.totalTokens >= 1000
       ? `${(usage.totalTokens / 1000).toFixed(1)}k`
       : String(usage.totalTokens);
-  let costStr: string;
-  if (usage.estimatedCostUsd === 0) {
-    costStr = zeroCost;
-  } else if (isZh) {
-    const cny = usage.estimatedCostUsd * 7.25;
-    costStr = cny < 0.001 ? '<¥0.001' : `≈¥${cny.toFixed(3)}`;
-  } else {
-    const usd = usage.estimatedCostUsd;
-    costStr = usd < 0.0005 ? '<$0.001' : `≈$${usd.toFixed(3)}`;
-  }
   const prefix = usage.estimated ? '~' : '';
-  return `${prefix}${tokensStr} tok · ${costStr}`;
+  return `${prefix}${tokensStr} tok`;
 }
 
 /** Persistent global usage accumulator backed by `chrome.storage.local` with debounced writes. */

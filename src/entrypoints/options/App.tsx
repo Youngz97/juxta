@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import ChromeAiPanel from '@/entrypoints/options/ChromeAiPanel';
 import FeatureSettingsPanels from '@/entrypoints/options/FeatureSettingsPanels';
 import { ChoiceGrid, SectionCard } from '@/entrypoints/options/OptionPrimitives';
 import ProviderSettingsCard from '@/entrypoints/options/ProviderSettingsCard';
@@ -7,27 +6,23 @@ import { getUiLocale, t } from '@/lib/i18n';
 import { sendToBackground } from '@/lib/messaging';
 import {
   FLOATING_BUTTON_MODES,
-  FREE_ENGINES,
   SELECTION_TRIGGER_MODES,
   TARGET_LANGUAGES,
-  TRANSLATION_MODES,
   TRANSLATION_THEMES,
   getHoverTriggerKeyLabel,
   getToggleShortcutLabel,
   readBoundToggleShortcut,
 } from '@/lib/settings/defaults';
-import {
-  getActiveProfile,
-  onSettingsChanged,
-  parseProfileImportHash,
-} from '@/lib/settings/storage';
-import { getEngineLabel, isProfileReady, resolveEngine } from '@/lib/translation/engine';
+import { onSettingsChanged, parseProfileImportHash } from '@/lib/settings/storage';
+import { isProfileReady, resolveEngine } from '@/lib/translation/engine';
+import { formatUsageSummary } from '@/lib/translation/usage';
 import type {
   DisplayMode,
   HoverTriggerKey,
   ProviderProfile,
   SelectionTriggerMode,
   TranslationTheme,
+  UsageMetrics,
   UserSettings,
 } from '@/types';
 
@@ -39,6 +34,7 @@ export default function App() {
   const [actualShortcut, setActualShortcut] = useState<string>(getToggleShortcutLabel());
   const [cacheNotice, setCacheNotice] = useState<'idle' | 'clearing' | 'cleared'>('idle');
   const [pendingHashImport, setPendingHashImport] = useState<ProviderProfile[] | null>(null);
+  const [usage, setUsage] = useState<UsageMetrics | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
   const debounceWriteTimerRef = useRef<number | null>(null);
@@ -73,8 +69,14 @@ export default function App() {
     sendToBackground({ type: 'LOAD_FULL_SETTINGS' }).then((loaded) => {
       if (!active) return;
       setSettings(loaded);
-      setSelectedId(loaded.activeProfileId);
+      setSelectedId(loaded.activeProfileId || loaded.profiles[0]?.id || '');
     });
+
+    sendToBackground({ type: 'GET_GLOBAL_USAGE' })
+      .then((u) => {
+        if (active) setUsage(u);
+      })
+      .catch(() => {});
 
     const unsub = onSettingsChanged(() => {
       if (!active || Date.now() < selfWriteUntilRef.current || pendingSettingsRef.current) return;
@@ -141,13 +143,13 @@ export default function App() {
   const confirmHashImport = () => {
     if (!pendingHashImport || pendingHashImport.length === 0) return;
     const first = pendingHashImport[0];
-    const currentActive = getActiveProfile(settings);
-    const autoActivate = !isProfileReady(currentActive);
+    const shouldActivateNow = isProfileReady(first) && effectiveEngine.kind === 'free';
     setSelectedId(first.id);
     setPendingHashImport(null);
     void persist({
       ...settings,
-      activeProfileId: autoActivate ? first.id : settings.activeProfileId,
+      translationMode: shouldActivateNow ? 'auto' : settings.translationMode,
+      activeProfileId: shouldActivateNow ? first.id : settings.activeProfileId,
       profiles: [...settings.profiles, ...pendingHashImport],
     });
   };
@@ -215,65 +217,6 @@ export default function App() {
       )}
 
       <div className="flex flex-col gap-6">
-        <SectionCard
-          title={isZh ? '1. 翻译引擎' : '1. Translation Engine'}
-          description={
-            isZh
-              ? '没有 API Key 也能开箱即用：网页、悬停、划词与 PDF 自动使用免费机器翻译'
-              : 'Works out of the box without an API key using built-in free machine translation'
-          }
-          badge={
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ${
-                effectiveEngine.kind === 'llm'
-                  ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                  : 'bg-slate-50 text-slate-700 ring-slate-200'
-              }`}
-            >
-              {isZh ? '当前生效：' : 'Active: '}
-              {effectiveEngine.kind === 'llm'
-                ? `LLM · ${getEngineLabel(effectiveEngine)}`
-                : getEngineLabel(effectiveEngine)}
-            </span>
-          }
-        >
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <div>
-              <label className="mb-2 block text-xs font-semibold text-slate-700">
-                {isZh ? '使用策略' : 'Engine Mode'}
-              </label>
-              <ChoiceGrid
-                value={settings.translationMode}
-                options={TRANSLATION_MODES}
-                onChange={(translationMode) => void persist({ ...settings, translationMode })}
-              />
-              <p className="mt-1.5 text-[11px] text-slate-500">
-                {TRANSLATION_MODES.find((m) => m.value === settings.translationMode)?.description}
-              </p>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-xs font-semibold text-slate-700">
-                {isZh ? '免费机器翻译引擎' : 'Free Machine Translation'}
-              </label>
-              <ChoiceGrid
-                columns={3}
-                value={settings.freeEngine}
-                options={FREE_ENGINES.map((e) => ({
-                  value: e.value,
-                  label: e.shortLabel,
-                  description: e.description,
-                }))}
-                onChange={(freeEngine) => void persist({ ...settings, freeEngine })}
-              />
-              <p className="mt-1.5 text-[11px] text-slate-500">
-                {FREE_ENGINES.find((e) => e.value === settings.freeEngine)?.description}
-              </p>
-              {settings.freeEngine === 'chrome' && <ChromeAiPanel targetLang={settings.targetLang} />}
-            </div>
-          </div>
-        </SectionCard>
-
         <ProviderSettingsCard
           settings={settings}
           selectedId={selectedId}
@@ -284,7 +227,7 @@ export default function App() {
         />
 
         <SectionCard
-          title={isZh ? '3. 翻译偏好与译文样式' : '3. Reading Preferences & Theme'}
+          title={isZh ? '2. 翻译偏好与译文样式' : '2. Reading Preferences & Theme'}
         >
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
@@ -431,7 +374,7 @@ export default function App() {
         </SectionCard>
 
         <SectionCard
-          title={isZh ? '4. 网页轻交互（划词 & 悬停单段）' : '4. Micro-Interactions (Selection & Hover)'}
+          title={isZh ? '3. 网页轻交互（划词 & 悬停单段）' : '3. Micro-Interactions (Selection & Hover)'}
           description={
             isZh
               ? '无需整页翻译时，通过划词气泡与快捷键悬停单段按需翻译，零打扰更省 Token'
@@ -538,7 +481,11 @@ export default function App() {
           </div>
         </SectionCard>
 
-        <FeatureSettingsPanels settings={settings} persist={persist} />
+        <FeatureSettingsPanels
+          settings={settings}
+          persist={persist}
+          persistDebounced={persistDebounced}
+        />
 
         <section className="rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
@@ -577,6 +524,27 @@ export default function App() {
               </span>
             </div>
           </div>
+
+          {usage && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+              <span>
+                {isZh
+                  ? `本地累计用量：${formatUsageSummary(usage)} · ${usage.requests} 次请求 · 缓存命中 ${usage.cacheHits} 段`
+                  : `Local usage: ${formatUsageSummary(usage)} · ${usage.requests} requests · ${usage.cacheHits} cache hits`}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  sendToBackground({ type: 'RESET_GLOBAL_USAGE' })
+                    .then((u) => setUsage(u))
+                    .catch(() => {})
+                }
+                className="cursor-pointer text-slate-400 hover:text-red-600"
+              >
+                {isZh ? '清零' : 'Reset'}
+              </button>
+            </div>
+          )}
         </section>
       </div>
     </div>

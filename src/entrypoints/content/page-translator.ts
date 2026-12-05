@@ -76,6 +76,8 @@ export class PageTranslator {
   }): void {
     const langChanged =
       options.targetLang !== undefined && options.targetLang !== this.targetLang;
+    const scopeChanged =
+      options.cacheScope !== undefined && options.cacheScope !== this.cacheScope;
 
     if (options.targetLang !== undefined) this.targetLang = options.targetLang;
     if (options.cacheScope !== undefined) this.cacheScope = options.cacheScope;
@@ -88,7 +90,7 @@ export class PageTranslator {
       this.applyAppearanceToAll();
     }
 
-    if (langChanged && this.active) {
+    if ((langChanged || scopeChanged) && this.active) {
       this.retranslate();
       return;
     }

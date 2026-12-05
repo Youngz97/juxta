@@ -72,4 +72,12 @@ describe('origin-bound API key vault', () => {
     ]);
     expect(Object.keys(protoAttempt)).toEqual([]);
   });
+
+  it('drops stored secret when API key is explicitly cleared (hasApiKey undefined)', () => {
+    const bound = bindSecrets([openAiProfile]);
+    expect(bound.openai?.key).toBe('sk-openai-123');
+
+    const cleared = bindSecrets([{ ...openAiProfile, apiKey: '', hasApiKey: undefined }], bound);
+    expect(cleared.openai).toBeUndefined();
+  });
 });

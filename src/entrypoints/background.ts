@@ -45,8 +45,8 @@ import { IndexedDbCacheBackend, TieredTranslationCache } from '@/lib/translation
 import {
   createTranslationRouter,
   getEngineLabel,
-  isProfileReady,
   resolveEngine,
+  resolveLlmProfile,
 } from '@/lib/translation/engine';
 import { buildTextActionMessages } from '@/lib/translation/text-action-prompt';
 import { PrioritySemaphore, type BatchTranslator } from '@/lib/translation/service';
@@ -605,7 +605,8 @@ export default defineBackground(() => {
             return;
           }
 
-          if (!isProfileReady(engine.profile)) {
+          const llmProfile = engine.kind === 'llm' ? engine.profile : resolveLlmProfile(settings);
+          if (!llmProfile) {
             throw new SafeUserError(t('error.noLlm'));
           }
 
@@ -619,10 +620,10 @@ export default defineBackground(() => {
               targetLang,
               glossary: settings.glossary,
             });
-            const llmLabel = `${engine.profile.name} · ${engine.profile.model}`;
+            const llmLabel = `${llmProfile.name} · ${llmProfile.model}`;
 
             await streamChatCompletion({
-              profile: engine.profile,
+              profile: llmProfile,
               messages,
               temperature: mode === 'explain' ? 0.3 : 0.2,
               signal,

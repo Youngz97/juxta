@@ -234,32 +234,13 @@ export async function readBoundToggleShortcut(): Promise<string> {
 }
 
 export function createDefaultProfiles(): ProviderProfile[] {
-  return [
-    {
-      id: 'preset-openrouter',
-      name: 'OpenRouter',
-      apiFormat: 'openai',
-      baseUrl: 'https://openrouter.ai/api/v1',
-      apiKey: '',
-      model: 'deepseek/deepseek-v3.2',
-      authMode: 'bearer',
-    },
-    {
-      id: 'preset-deepseek',
-      name: 'DeepSeek',
-      apiFormat: 'openai',
-      baseUrl: 'https://api.deepseek.com/v1',
-      apiKey: '',
-      model: 'deepseek-chat',
-      authMode: 'bearer',
-    },
-  ];
+  return [];
 }
 
 export function createDefaultSettings(): UserSettings {
   const profiles = createDefaultProfiles();
   return {
-    activeProfileId: profiles[0].id,
+    activeProfileId: profiles[0]?.id ?? '',
     profiles,
     targetLang: 'zh-CN',
     displayMode: 'bilingual',
@@ -285,7 +266,7 @@ export function createDefaultSettings(): UserSettings {
     glossary: [],
     inputTranslate: {
       enabled: true,
-      triggerByTripleSpace: true,
+      triggerByTripleSpace: false,
       targetLang: 'en',
     },
   };

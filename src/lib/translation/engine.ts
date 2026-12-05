@@ -21,9 +21,17 @@ import {
   type UserSettings,
 } from '@/types';
 
+const FALLBACK_FREE_PROFILE: ProviderProfile = {
+  id: 'free',
+  name: 'Free',
+  baseUrl: '',
+  apiKey: '',
+  model: '',
+};
+
 export type ResolvedEngine =
   | { kind: 'llm'; profile: ProviderProfile }
-  | { kind: 'free'; engine: FreeEngineId; profile: ProviderProfile };
+  | { kind: 'free'; engine: FreeEngineId; profile?: ProviderProfile };
 
 export function hasApiKey(profile: ProviderProfile | null | undefined): boolean {
   return Boolean(profile?.apiKey?.trim() || profile?.hasApiKey);
@@ -42,9 +50,36 @@ export function isProfileReady(profile: ProviderProfile | null | undefined): boo
   return !profileRequiresApiKey(profile) || hasApiKey(profile);
 }
 
+export function getReadyProfiles(settings: UserSettings): ProviderProfile[] {
+  return settings.profiles.filter(isProfileReady);
+}
+
+/** Return the active profile if ready, otherwise fall back to the first ready profile (for Explain mode). */
+export function resolveLlmProfile(
+  settings: UserSettings,
+  profileId?: string,
+): ProviderProfile | undefined {
+  const primary = getActiveProfile(settings, profileId);
+  if (isProfileReady(primary)) return primary;
+  return settings.profiles.find(isProfileReady);
+}
+
+/** Disambiguate duplicate profile names in compact selectors by appending the model name. */
+export function formatProfileOptionLabel(
+  profile: ProviderProfile,
+  allProfiles: readonly ProviderProfile[],
+): string {
+  const baseName = profile.name.trim() || profile.model.trim() || 'LLM';
+  const duplicateCount = allProfiles.filter((p) => (p.name.trim() || p.model.trim()) === baseName).length;
+  if (duplicateCount > 1 && profile.model.trim()) {
+    return `${baseName} (${profile.model.trim()})`;
+  }
+  return baseName;
+}
+
 export function resolveEngine(settings: UserSettings, profileId?: string): ResolvedEngine {
   const profile = getActiveProfile(settings, profileId);
-  if (settings.translationMode !== 'free' && isProfileReady(profile)) {
+  if (settings.translationMode !== 'free' && profile && isProfileReady(profile)) {
     return { kind: 'llm', profile };
   }
   return { kind: 'free', engine: settings.freeEngine, profile };
@@ -112,9 +147,15 @@ export function resolveEngineSelectionPatch(
     const profileId = optionValue.slice(4);
     const profile = settings.profiles.find((p) => p.id === profileId);
     if (!profile) return null;
+    if (!isProfileReady(profile)) {
+      return {
+        patch: {},
+        needsKeySetup: true,
+      };
+    }
     return {
       patch: { translationMode: 'auto', activeProfileId: profile.id },
-      needsKeySetup: !isProfileReady(profile),
+      needsKeySetup: false,
     };
   }
 
@@ -177,7 +218,7 @@ export function createTranslationRouter(options: {
           new SafeUserError(t('error.unsupportedFreeEngine', { engine: engine.engine })),
         );
       }
-      return service.translate({ ...job, profile: engine.profile });
+      return service.translate({ ...job, profile: engine.profile ?? FALLBACK_FREE_PROFILE });
     },
     clearCache: () => cache.clear(),
   };

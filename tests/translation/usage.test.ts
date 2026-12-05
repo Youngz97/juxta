@@ -46,7 +46,7 @@ describe('usage-tracker', () => {
       estimatedCostUsd: estimateCostUsd(deepseek, 1200, 600),
       requests: 1,
     });
-    expect(formatUsageSummary(acc)).toContain('1.8k tok');
-    expect(formatUsageSummary(createEmptyUsage('微软免费翻译', true))).toContain('¥0');
+    expect(formatUsageSummary(acc)).toBe('1.8k tok');
+    expect(formatUsageSummary(createEmptyUsage('微软免费翻译', true))).toBe('微软免费翻译');
   });
 });

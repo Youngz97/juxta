@@ -969,9 +969,11 @@ export default function App() {
           if (!settings) return;
           const resolvedPatch = resolveEngineSelectionPatch(settings, optionValue);
           if (!resolvedPatch) return;
-          void updateSettings(resolvedPatch.patch).then(() => {
-            if (resolvedPatch.needsKeySetup) chrome.runtime.openOptionsPage();
-          });
+          if (resolvedPatch.needsKeySetup) {
+            chrome.runtime.openOptionsPage();
+            return;
+          }
+          void updateSettings(resolvedPatch.patch);
         }}
         onTargetLangChange={(targetLang) => updateSettings({ targetLang })}
         onStartExport={startExport}

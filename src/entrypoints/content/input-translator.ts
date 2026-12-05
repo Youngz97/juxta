@@ -1,5 +1,5 @@
 import { UI_FONT_STACK, mountShadowHost } from '@/entrypoints/content/shadow-ui';
-import { t } from '@/lib/i18n';
+import { getUiLocale, t } from '@/lib/i18n';
 import { getLanguageDisplayLabel } from '@/lib/settings/defaults';
 import { createStreamClient } from '@/lib/stream-client';
 import type { UserSettings } from '@/types';
@@ -39,7 +39,9 @@ type EditableTarget = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 
 function isSupportedInputTarget(el: EventTarget | null): el is EditableTarget {
   if (!(el instanceof HTMLElement)) return false;
-  if (el.closest('[data-juxta-ui]')) return false;
+  if (el.closest('[data-juxta-ui], .cm-content, .CodeMirror, .monaco-editor, .ace_editor')) {
+    return false;
+  }
 
   if (el instanceof HTMLTextAreaElement) {
     return !el.readOnly && !el.disabled;
@@ -173,12 +175,22 @@ export function createInputTranslatorController(
   };
 
   const triggerTranslate = (target: EditableTarget, stripTrailingSpaces: boolean) => {
-    if (
-      !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) &&
-      target.querySelector('.gmail_quote, .gmail_signature, blockquote[type="cite"]')
-    ) {
-      showToast(target, t('input.gmailProtected'), undefined, 2600);
-      return;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+      if (target.querySelector('.gmail_quote, .gmail_signature, blockquote[type="cite"]')) {
+        showToast(target, t('input.gmailProtected'), undefined, 2600);
+        return;
+      }
+      if (target.querySelector('table, img, pre, code')) {
+        showToast(
+          target,
+          getUiLocale() === 'zh-CN'
+            ? '检测到表格、图片或代码块，为避免丢失格式已跳过原地替换'
+            : 'Skipped to preserve rich blocks (tables, images, or code)',
+          undefined,
+          2600,
+        );
+        return;
+      }
     }
 
     const raw = readEditableText(target);

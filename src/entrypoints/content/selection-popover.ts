@@ -7,8 +7,8 @@ import { createStreamClient } from '@/lib/stream-client';
 import {
   getEngineLabel,
   getEngineScopeKey,
-  isProfileReady,
   resolveEngine,
+  resolveLlmProfile,
   type ResolvedEngine,
 } from '@/lib/translation/engine';
 import { getGlossaryFingerprint } from '@/lib/translation/glossary';
@@ -84,9 +84,11 @@ export function createSelectionPopoverController(
 
   const getModeEngine = (mode: TextActionMode): ResolvedEngine => {
     const resolved = resolveEngine(settings);
-    return mode === 'explain' && resolved.kind === 'free'
-      ? { kind: 'llm', profile: resolved.profile }
-      : resolved;
+    if (mode === 'explain' && resolved.kind === 'free') {
+      const llmProfile = resolveLlmProfile(settings);
+      return llmProfile ? { kind: 'llm', profile: llmProfile } : resolved;
+    }
+    return resolved;
   };
 
   const getCacheKey = (snap: SelectionSnapshot, mode: TextActionMode): string => {
@@ -229,7 +231,7 @@ export function createSelectionPopoverController(
     copyBtn.style.visibility = resultText.trim() ? 'visible' : 'hidden';
 
     const modeEngine = getModeEngine(currentMode);
-    footerModelEl.textContent = getEngineLabel(modeEngine);
+    footerModelEl.textContent = status === 'needKey' ? '' : getEngineLabel(modeEngine);
 
     if (currentSnapshot) {
       sourceEl.textContent = currentSnapshot.text;
@@ -306,7 +308,7 @@ export function createSelectionPopoverController(
 
     positionContainer(372, 220);
 
-    if (mode === 'explain' && !isProfileReady(modeEngine.profile)) {
+    if (mode === 'explain' && modeEngine.kind !== 'llm') {
       resultText = '';
       errorText = '';
       status = 'needKey';
