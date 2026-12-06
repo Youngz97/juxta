@@ -48,6 +48,25 @@ export function applyBlockAppearance(
   block.transEl.setAttribute('data-jx-mode', isReplaceReady ? 'replace' : 'bilingual');
 }
 
+function getTypographySource(el: HTMLElement): HTMLElement {
+  let cur = el;
+  for (let depth = 0; depth < 2; depth++) {
+    const hasDirectText = Array.from(cur.childNodes).some(
+      (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 0,
+    );
+    if (hasDirectText) break;
+    const textChildren = Array.from(cur.children).filter(
+      (c): c is HTMLElement =>
+        c instanceof HTMLElement &&
+        !c.hasAttribute('data-juxta-trans') &&
+        (c.textContent ?? '').trim().length > 0,
+    );
+    if (textChildren.length !== 1) break;
+    cur = textChildren[0];
+  }
+  return cur;
+}
+
 function ensureTransElement(
   block: RenderableBlock,
   targetLang: TargetLanguage,
@@ -57,16 +76,32 @@ function ensureTransElement(
   if (block.transEl && block.transEl.isConnected) return block.transEl;
 
   const computed = window.getComputedStyle(block.element);
-  block.element.style.setProperty('--jx-orig-font-size', computed.fontSize || '16px');
-  block.element.style.setProperty('--jx-orig-font-weight', computed.fontWeight || 'inherit');
+  const typoSource = getTypographySource(block.element);
+  const typoComputed = typoSource === block.element ? computed : window.getComputedStyle(typoSource);
+
+  block.element.style.setProperty('--jx-orig-font-size', typoComputed.fontSize || '16px');
+  block.element.style.setProperty('--jx-orig-font-weight', typoComputed.fontWeight || 'inherit');
   block.element.style.setProperty(
     '--jx-orig-line-height',
-    computed.lineHeight && computed.lineHeight !== 'normal' ? computed.lineHeight : '1.6',
+    typoComputed.lineHeight && typoComputed.lineHeight !== 'normal'
+      ? typoComputed.lineHeight
+      : '1.6',
   );
-  block.element.style.setProperty('--jx-orig-color', computed.color || 'inherit');
+  block.element.style.setProperty('--jx-orig-color', typoComputed.color || 'inherit');
   block.element.setAttribute('data-jx-host', '1');
-  if (computed.display === 'flex' || computed.display === 'inline-flex') {
+  if (typoSource !== block.element) {
+    block.element.setAttribute('data-jx-inherit-typo', '1');
+  }
+  // Only force flex-wrap + full-width basis on row flex containers; in column flex containers
+  // children already stack vertically, and flex-wrap + flex-basis:100% would push `.jx-trans` sideways!
+  if (
+    (computed.display === 'flex' || computed.display === 'inline-flex') &&
+    !computed.flexDirection.startsWith('column')
+  ) {
     block.element.setAttribute('data-jx-flex', '1');
+  }
+  if (computed.webkitLineClamp && computed.webkitLineClamp !== 'none') {
+    block.element.setAttribute('data-jx-clamped', '1');
   }
 
   const span = document.createElement('span');
@@ -162,6 +197,8 @@ export function cleanupBlockDom(block: RenderableBlock, unwrap = true): void {
   block.element.removeAttribute('data-jx-mode');
   block.element.removeAttribute('data-jx-theme');
   block.element.removeAttribute('data-jx-flex');
+  block.element.removeAttribute('data-jx-clamped');
+  block.element.removeAttribute('data-jx-inherit-typo');
   block.element.style.removeProperty('--jx-orig-font-size');
   block.element.style.removeProperty('--jx-orig-font-weight');
   block.element.style.removeProperty('--jx-orig-line-height');

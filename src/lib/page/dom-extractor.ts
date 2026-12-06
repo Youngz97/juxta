@@ -154,22 +154,14 @@ export function shouldSkipElement(el: Element): boolean {
 
 function isVisibleElement(el: HTMLElement): boolean {
   if (el.hidden) return false;
-  if (
-    el.style.display === 'none' ||
-    el.style.visibility === 'hidden' ||
-    el.style.opacity === '0'
-  ) {
+  if (el.style.display === 'none' || el.style.visibility === 'hidden') {
     return false;
   }
   if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
     return true;
   }
   const style = window.getComputedStyle(el);
-  if (
-    style.display === 'none' ||
-    style.visibility === 'hidden' ||
-    style.opacity === '0'
-  ) {
+  if (style.display === 'none' || style.visibility === 'hidden') {
     return false;
   }
   if (
@@ -192,6 +184,14 @@ function isInlineDisplayElement(el: Element): boolean {
     return false;
   }
   return INLINE_DISPLAY_VALUES.has(window.getComputedStyle(el).display);
+}
+
+function isDisplayContentsElement(el: Element): boolean {
+  if (el instanceof HTMLElement && el.style.display === 'contents') return true;
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return false;
+  }
+  return window.getComputedStyle(el).display === 'contents';
 }
 
 export function extractTextWithPlaceholders(root: HTMLElement): {
@@ -258,11 +258,16 @@ export function extractTextWithPlaceholders(root: HTMLElement): {
         }
 
         const linkId = String(linkCounter++);
+        const isPlainLink =
+          typeof window !== 'undefined' &&
+          typeof window.getComputedStyle === 'function' &&
+          window.getComputedStyle(el).textDecorationLine === 'none';
         links.set(linkId, {
           href: safeHref,
           target: el.getAttribute('target') ?? undefined,
           rel: el.getAttribute('rel') ?? undefined,
           title: el.getAttribute('title') ?? undefined,
+          plain: isPlainLink || undefined,
         });
         parts.push(`{{L${linkId}}}`);
         for (const child of Array.from(el.childNodes)) {
@@ -470,6 +475,74 @@ function matchesAnySelector(el: Element, selectors: string[] | undefined): boole
   return false;
 }
 
+const INLINE_LEAF_FORBIDDEN_CHILD_SELECTOR =
+  'a, button, [role="button"], div, section, article, main, p, h1, h2, h3, h4, h5, h6, ul, ol, li, table, nav, header, footer, aside, form, input, select, textarea';
+
+function isMeaningfulStandaloneInlineText(
+  text: string,
+  targetLang: TargetLanguage,
+  minLength: number,
+): boolean {
+  const stripped = stripInlinePlaceholders(text).trim();
+  if (stripped.length < minLength || !shouldTranslateText(text, targetLang)) return false;
+
+  const hasNonLatinLetters = /[^\u0000-\u024F\s\p{P}\p{S}\d]/u.test(stripped);
+  if (hasNonLatinLetters) {
+    return (stripped.match(/[\p{L}]/gu)?.length ?? 0) >= 4;
+  }
+  // For Latin standalone links/spans, require either a multi-word phrase or a longer single word
+  // so 1-word UI chrome ("Login", "Prev", "Next", "Edit", "Share") is not noisily translated.
+  const hasMultipleWords = /[A-Za-z]{2,}\s+[A-Za-z0-9]{2,}/.test(stripped);
+  return hasMultipleWords || stripped.length >= 14;
+}
+
+function isInShortLinkCluster(anchor: HTMLElement): boolean {
+  const selfLen = (anchor.textContent ?? '').trim().length;
+  if (selfLen >= 25) return false;
+  const parent = anchor.parentElement;
+  if (!parent) return false;
+  let shortLinks = 0;
+  for (const child of Array.from(parent.children)) {
+    if (child.tagName.toUpperCase() === 'A' && (child.textContent ?? '').trim().length < 25) {
+      shortLinks++;
+      if (shortLinks >= 3) return true;
+    }
+  }
+  return false;
+}
+
+function tryExtractStandaloneInlineLeaf(
+  el: HTMLElement,
+  targetLang: TargetLanguage,
+): ExtractedBlock | null {
+  const tag = el.tagName.toUpperCase();
+  if (tag !== 'A' && tag !== 'SPAN') return null;
+  if (el.closest('button, [role="button"]')) return null;
+  if (hasTranslatableBlockDescendant(el) || hasBlockLevelFallbackDescendant(el)) return null;
+
+  if (tag === 'A') {
+    if (el.closest('a') !== el) return null;
+    if (isInShortLinkCluster(el)) return null;
+    const { text, placeholders, links } = extractTextWithPlaceholders(el);
+    if (isMeaningfulStandaloneInlineText(text, targetLang, 8)) {
+      return { element: el, text, placeholders, links };
+    }
+    return null;
+  }
+
+  // Standalone <span>: only pure inline text leaves (not wrapping links, buttons, or block containers)
+  if (el.closest('a')) return null;
+  if (isDisplayContentsElement(el)) return null;
+  if (el.querySelector(INLINE_LEAF_FORBIDDEN_CHILD_SELECTOR)) return null;
+  const { text, placeholders, links } = extractTextWithPlaceholders(el);
+  // Block/flex-styled <span> (common in modern Tailwind/Astro/React cards) acts as a heading/label box.
+  const minLen = !isInlineDisplayElement(el) ? 6 : 10;
+  if (isMeaningfulStandaloneInlineText(text, targetLang, minLen)) {
+    return { element: el, text, placeholders, links };
+  }
+  return null;
+}
+
 function tryExtractLeafBlock(
   el: HTMLElement,
   targetLang: TargetLanguage,
@@ -482,12 +555,13 @@ function tryExtractLeafBlock(
   }
   if (
     FALLBACK_CONTAINER_TAGS.has(tag) &&
+    !isDisplayContentsElement(el) &&
     (allowInlineFallback || !isInlineDisplayElement(el)) &&
     !hasTranslatableBlockDescendant(el) &&
     !hasBlockLevelFallbackDescendant(el)
   ) {
     const { text, placeholders, links } = extractTextWithPlaceholders(el);
-    if (stripInlinePlaceholders(text).trim().length >= 8 && shouldTranslateText(text, targetLang)) {
+    if (stripInlinePlaceholders(text).trim().length >= 6 && shouldTranslateText(text, targetLang)) {
       return { element: el, text, placeholders, links };
     }
   }
@@ -581,6 +655,15 @@ export function extractTranslatableBlocks(
       }
     }
 
+    if ((tag === 'A' || tag === 'SPAN') && !isInIgnoredLandmark(el)) {
+      const inlineLeaf = tryExtractStandaloneInlineLeaf(el, targetLang);
+      if (inlineLeaf) {
+        selected.add(el);
+        results.push(inlineLeaf);
+        return;
+      }
+    }
+
     if (!isInIgnoredLandmark(el)) {
       for (const block of extractInlineRunBlocks(el, targetLang)) {
         selected.add(block.element);
@@ -661,6 +744,8 @@ export function findTranslatableBlockAtPoint(
     return null;
   }
 
+  let inlineFallback: ExtractedBlock | null = null;
+
   while (cur && cur !== document.body && cur !== document.documentElement) {
     if (matchesAnySelector(cur, siteRule?.excludeSelectors)) return null;
 
@@ -672,10 +757,13 @@ export function findTranslatableBlockAtPoint(
     if (!shouldSkipElement(cur) && isVisibleElement(cur)) {
       const leaf = tryExtractLeafBlock(cur, targetLang, false);
       if (leaf) return leaf;
+      if (!inlineFallback && !isInIgnoredLandmark(cur)) {
+        inlineFallback = tryExtractStandaloneInlineLeaf(cur, targetLang);
+      }
     }
 
     cur = cur.parentElement;
   }
 
-  return null;
+  return inlineFallback;
 }

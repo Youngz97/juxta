@@ -8,6 +8,8 @@ export interface PreservedLinkMeta {
   target?: string;
   rel?: string;
   title?: string;
+  /** Original `<a>` had `text-decoration: none` (e.g. card headline/excerpt link). */
+  plain?: boolean;
 }
 
 const INLINE_PROTECT_TAGS = new Set(['CODE', 'KBD', 'SAMP', 'VAR']);
@@ -151,6 +153,7 @@ export function buildTranslatedFragment(
     return fragment;
   }
 
+  const plainTextLen = translatedText.replace(/\{\{\/?[LC]\d+\}\}/g, '').trim().length;
   const usedLinkCounts = new Map<string, number>();
   let cursor = 0;
 
@@ -224,7 +227,13 @@ export function buildTranslatedFragment(
       const safeHref = isSafeLinkHref(meta.href);
       if (safeHref) {
         const a = doc.createElement('a');
-        a.className = 'jx-trans-link';
+        const innerPlainLen = innerText.replace(/\{\{\/?[LC]\d+\}\}/g, '').trim().length;
+        const isWholeBlockPlainLink =
+          Boolean(meta.plain) &&
+          links.size === 1 &&
+          plainTextLen > 0 &&
+          innerPlainLen / plainTextLen >= 0.85;
+        a.className = isWholeBlockPlainLink ? 'jx-trans-link jx-trans-link-plain' : 'jx-trans-link';
         a.setAttribute('href', safeHref);
         if (meta.target) a.setAttribute('target', meta.target);
         if (meta.target === '_blank') {

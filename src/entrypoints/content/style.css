@@ -1,13 +1,28 @@
 /* Juxta 网页译文注入样式（自适应浅色/深色网页） */
 
-/* 原容器为 Flex 时强制换行，确保译文显示在下方而不是挤在右侧 */
+/* 原容器为横向 Flex 时强制换行，确保译文显示在下方而不是挤在右侧（纵向 flex-col 天然垂直堆叠，不加 wrap/basis） */
 [data-jx-host='1'][data-jx-flex='1'] {
   flex-wrap: wrap !important;
 }
 
+[data-jx-host='1'][data-jx-flex='1'] > .jx-trans:not([data-jx-inline='1']) {
+  flex-basis: 100%;
+}
+
+/* 宿主自身带 -webkit-line-clamp 时解除截断，避免译文被裁切不可见 */
+[data-jx-host='1'][data-jx-clamped='1'] {
+  -webkit-line-clamp: unset !important;
+  line-clamp: unset !important;
+  max-height: none !important;
+}
+
+/* 包裹单个内部排版元素（如卡片 <div><a>）时，译文字号对齐实际文本而非外层容器 */
+[data-jx-host='1'][data-jx-inherit-typo='1'] > .jx-trans {
+  font-size: var(--jx-orig-font-size, inherit);
+}
+
 .jx-trans {
   display: block;
-  flex-basis: 100%;
   width: 100%;
   margin-top: 0.45em;
   font-weight: 400;
@@ -58,6 +73,16 @@
 
 .jx-trans-link:hover {
   text-decoration-color: #2563eb;
+}
+
+.jx-trans-link-plain {
+  text-decoration: none;
+}
+
+.jx-trans-link-plain:hover {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  text-underline-offset: 2px;
 }
 
 .jx-trans-loading {

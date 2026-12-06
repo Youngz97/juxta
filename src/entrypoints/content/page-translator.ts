@@ -271,6 +271,18 @@ export class PageTranslator {
       if (!this.active) return;
       let queued = false;
       for (const mutation of mutations) {
+        if (mutation.type === 'attributes') {
+          const target = mutation.target;
+          if (
+            target instanceof HTMLElement &&
+            !target.hasAttribute('data-juxta-para') &&
+            !target.closest('[data-juxta-trans], [data-juxta-ui]')
+          ) {
+            this.pendingMutationRoots.add(target);
+            queued = true;
+          }
+          continue;
+        }
         if (mutation.type === 'characterData') {
           const parent = mutation.target.parentElement;
           if (
@@ -326,6 +338,8 @@ export class PageTranslator {
         childList: true,
         subtree: true,
         characterData: true,
+        attributes: true,
+        attributeFilter: ['hidden', 'aria-hidden', 'open', 'data-state'],
       });
     }
   }
@@ -421,6 +435,13 @@ export class PageTranslator {
       const cached = this.cache.get(this.getCacheKey(block.sourceText));
       if (cached) {
         renderBlockText(block, cached, true, this.targetLang, this.displayMode, this.theme);
+      } else if (
+        typeof window !== 'undefined' &&
+        typeof window.getComputedStyle === 'function' &&
+        window.getComputedStyle(item.element).display === 'contents'
+      ) {
+        // Elements with `display: contents` generate no layout box so IntersectionObserver never fires.
+        this.enqueueBlock(block);
       } else {
         this.intersectionObserver?.observe(item.element);
       }

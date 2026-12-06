@@ -81,6 +81,26 @@ describe('extractTextWithPlaceholders & buildTranslatedFragment', () => {
     expect(host.querySelectorAll('code')).toHaveLength(2);
     expect(host.textContent).toContain('unclosed');
   });
+
+  it('uses plain link styling for full-block non-underlined card links while keeping inline links underlined', () => {
+    const plainLinks = new Map([
+      ['0', { href: 'https://example.com/post', plain: true }],
+    ]);
+
+    const fullCardFrag = buildTranslatedFragment('{{L0}}完整卡片标题译文{{/L0}}', new Map(), plainLinks);
+    const fullCardHost = document.createElement('div');
+    fullCardHost.appendChild(fullCardFrag);
+    expect(fullCardHost.querySelector('a')?.className).toBe('jx-trans-link jx-trans-link-plain');
+
+    const inlineProseFrag = buildTranslatedFragment(
+      '请先阅读{{L0}}完整指南{{/L0}}再继续配置其他选项。',
+      new Map(),
+      plainLinks,
+    );
+    const inlineHost = document.createElement('div');
+    inlineHost.appendChild(inlineProseFrag);
+    expect(inlineHost.querySelector('a')?.className).toBe('jx-trans-link');
+  });
 });
 
 describe('shouldTranslateText & deduplication', () => {
@@ -252,6 +272,32 @@ describe('findTranslatableBlockAtPoint', () => {
       expect(found?.text).toBe('Hello world');
     } finally {
       p.remove();
+    }
+  });
+
+  it('prefers enclosing paragraph over inline link, but falls back to standalone link titles', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <p id="para">Read <a id="inline-link" href="/guide">the full architecture guide</a> carefully.</p>
+      <div class="card">
+        <a id="standalone-link" href="/post"><span>Why Have Sentence Lengths Decreased?</span></a>
+        <div class="meta"><span>42 comments</span></div>
+      </div>
+    `;
+    document.body.appendChild(root);
+
+    try {
+      const inlineHit = findTranslatableBlockAtPoint(root.querySelector('#inline-link'), 'zh-CN');
+      expect(inlineHit?.element.id).toBe('para');
+
+      const standaloneHit = findTranslatableBlockAtPoint(
+        root.querySelector('#standalone-link span'),
+        'zh-CN',
+      );
+      expect(standaloneHit?.element.id).toBe('standalone-link');
+      expect(standaloneHit?.text).toBe('Why Have Sentence Lengths Decreased?');
+    } finally {
+      root.remove();
     }
   });
 });
