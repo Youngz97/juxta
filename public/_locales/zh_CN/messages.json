@@ -4,7 +4,7 @@
     "description": "扩展在 Chrome 与应用商店中显示的名称"
   },
   "extDescription": {
-    "message": "开源 BYOK 双语阅读扩展：支持网页、YouTube 与 Netflix 双语字幕及原位 PDF，内置免费机翻，兼容 OpenRouter、DeepSeek、OpenAI、Claude、Gemini、Ollama 与企业网关。",
+    "message": "开源 BYOK 双语阅读扩展：支持网页、视频双语字幕及原位 PDF，内置免费翻译，支持接入任意兼容大模型服务。",
     "description": "扩展在 Chrome 应用商店中的简介（不超过 132 字符）"
   },
   "cmdToggleTranslate": {
