@@ -639,6 +639,38 @@ function clusterRegionLines(
   return blocks;
 }
 
+/** 在同行聚类前去掉审稿稿件的页边行号，避免将行号与正文误判为表格列。 */
+function withoutMarginLineNumbers(spans: PdfRawSpan[], pageWidth: number): PdfRawSpan[] {
+  if (pageWidth <= 0) return spans;
+  const marginWidth = pageWidth * 0.055;
+  const left: PdfRawSpan[] = [];
+  const right: PdfRawSpan[] = [];
+
+  for (const span of spans) {
+    if (!/^\d{1,5}$/.test(span.str.trim())) continue;
+    if (span.x + span.width <= marginWidth) left.push(span);
+    else if (span.x >= pageWidth - marginWidth) right.push(span);
+  }
+
+  const lineNumbers = new Set<PdfRawSpan>();
+  for (const margin of [left, right]) {
+    margin.sort((a, b) => b.y - a.y);
+    let runStart = 0;
+    for (let end = 1; end <= margin.length; end++) {
+      const prev = margin[end - 1];
+      const next = margin[end];
+      if (next && next.y < prev.y && Number(next.str) === Number(prev.str) + 1) continue;
+      // 只排除连续的页边编号，保留孤立数字和正文内的编号。
+      if (end - runStart >= 4) {
+        for (const span of margin.slice(runStart, end)) lineNumbers.add(span);
+      }
+      runStart = end;
+    }
+  }
+
+  return lineNumbers.size ? spans.filter((span) => !lineNumbers.has(span)) : spans;
+}
+
 /**
  * 提取单页 PDF 的布局级可翻译段落：
  * 1. 先按全页 y 聚合成物理行（彻底杜绝单栏正文被沿中线劈词）
@@ -652,7 +684,7 @@ export function extractPdfLayoutBlocks(
   pageHeight: number,
   targetLang: TargetLanguage = 'zh-CN',
 ): PdfLayoutBlock[] {
-  const cleaned = rawSpans.filter((span) => {
+  const visibleSpans = rawSpans.filter((span) => {
     if (span.isRotated) return false;
     const text = span.str.trim();
     if (!text) return false;
@@ -663,6 +695,7 @@ export function extractPdfLayoutBlocks(
     }
     return true;
   });
+  const cleaned = withoutMarginLineNumbers(visibleSpans, pageWidth);
 
   if (cleaned.length === 0) return [];
 

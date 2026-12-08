@@ -99,6 +99,40 @@ describe('extractPdfLayoutBlocks', () => {
     expect(blocks[3].bbox.left).toBeGreaterThan(300);
   });
 
+  it('keeps two-column prose out of table detection when both margins have line numbers', () => {
+    const leftLines = [
+      'The left column introduces',
+      'a method for separating',
+      'body paragraphs from tables.',
+      'It also explains how figures',
+      'retain their original labels.',
+    ];
+    const rightLines = [
+      'The right column reports',
+      'results from an independent',
+      'evaluation with 30 samples.',
+      'The final paragraph discusses',
+      'the remaining limitations.',
+    ];
+    const spans: PdfRawSpan[] = leftLines.flatMap((left, index) => {
+      const y = 700 - index * 13;
+      return [
+        { str: String(101 + index), x: 12, y, width: 14, height: 8 },
+        { str: left, x: 70, y, width: 205, height: 10 },
+        { str: rightLines[index], x: 310, y, width: 205, height: 10 },
+        { str: String(201 + index), x: 567, y, width: 14, height: 8 },
+      ];
+    });
+
+    const blocks = extractPdfLayoutBlocks(spans, 595, 842, 'zh-CN');
+    expect(blocks.map((block) => block.text)).toEqual([
+      leftLines.join(' '),
+      rightLines.join(' '),
+    ]);
+    expect(blocks[0].bbox.left + blocks[0].bbox.width).toBeLessThan(300);
+    expect(blocks[1].bbox.left).toBeGreaterThan(300);
+  });
+
   it('protects entire checkmark comparison table without splitting single-column prose or Small Caps', () => {
     const spans: PdfRawSpan[] = [
       // Table 1 标题（单栏，含 Small Caps "E" + "VALSUITE-BENCH"）
